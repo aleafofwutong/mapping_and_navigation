@@ -1,0 +1,14 @@
+room:
+  min_x: -5.0
+  min_y: -4.0
+  max_x: 5.0
+  max_y: 4.0
+  wall_thickness: 0.10
+  wall_height: 1.0
+map:
+  resolution: 0.05
+  origin: [-5.0, -4.0, 0.0]
+obstacles:
+  - {name: obstacle_west, min_x: -1.8, min_y: -0.8, max_x: -0.8, max_y: 1.2, color: [0.65, 0.22, 0.18]}
+  - {name: obstacle_south, min_x: 1.0, min_y: -2.2, max_x: 2.0, max_y: -1.2, color: [0.20, 0.45, 0.70]}
+  - {name: obstacle_north, min_x: 1.5, min_y: 0.8, max_x: 2.8, max_y: 1.5, color: [0.24, 0.62, 0.32]}

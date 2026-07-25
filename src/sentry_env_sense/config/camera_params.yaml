@@ -1,0 +1,26 @@
+sentry_env_sense:
+  camera_node:
+    ros__parameters:
+      camera_count: 4
+      device_offset: 4        # skip first N /dev/video devices
+      width: 1280
+      height: 720
+      fps: 15
+      camera_info_path: ""
+      fourcc: "MJPG"            # MJPG | YUYV — sets V4L2 pixel format
+
+      v4l2_brightness: 128          # [0..255]   default 128
+      v4l2_contrast: 32             # [0..255]   default 32
+      v4l2_saturation: 56           # [0..100]   default 56
+      v4l2_hue: 0                   # [-180..180] default 0
+      v4l2_white_balance_auto: true # bool       default true
+      v4l2_gamma: 120               # [90..150]  default 120
+      v4l2_gain: 4                  # [4..8]     default 4
+      v4l2_power_line_freq: 1       # 0=disabled 1=50Hz 2=60Hz
+      v4l2_white_balance_temp: 4000 # [2800..6500] (inactive when auto=true)
+      v4l2_sharpness: 2             # [0..7]     default 2
+      v4l2_backlight_comp: 0        # [0..2]     default 0
+
+      v4l2_auto_exposure: 1         # 0/1=Manual 2=ShutterPri 3=AperturePri
+      v4l2_exposure_absolute: 15   # [10..2500] 100µs units (inactive in auto)
+      v4l2_exposure_dyn_framerate: false # couples exposure → frame rate

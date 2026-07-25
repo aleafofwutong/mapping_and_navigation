@@ -1,0 +1,22 @@
+planar_sim_node:
+  ros__parameters:
+    update_rate_hz: 20.0
+    lidar_rate_hz: 5.0
+    max_linear_speed: 0.35
+    max_angular_speed: 0.8
+    max_linear_acceleration: 2.0
+    max_angular_acceleration: 4.0
+    command_timeout_sec: 0.5
+    robot_radius: 0.42
+    initial_x: 0.0
+    initial_y: 0.0
+    initial_yaw: 0.0
+    room_min_x: -5.0
+    room_min_y: -4.0
+    room_max_x: 5.0
+    room_max_y: 4.0
+    obstacles: [-1.8, -0.8, -0.8, 1.2, 1.0, -2.2, 2.0, -1.2, 1.5, 0.8, 2.8, 1.5]
+    lidar_ray_count: 360
+    lidar_min_range: 0.20
+    lidar_max_range: 12.0
+    max_runtime_sec: 1200.0
