@@ -109,6 +109,14 @@ ros2 launch sentry_bringup bringup.launch.py \
 
 无桌面或远程机器可设 `gazebo_gui:=false use_rviz:=false`。Gazebo 后端会发布 `/clock`、`/odom`、`odom → base_footprint` 和 `/lidar/points`；固定 link TF 仍由 robot_state_publisher 发布。不要同时运行 planar 和 Gazebo，以免重复发布里程计和点云。
 
+## 演示视频
+
+以下录屏展示当前 Gazebo、RViz 和 Nav2 导航流程。视频使用 Git LFS 管理，克隆后需要安装 Git LFS 才能取得完整文件。
+
+- [导航演示 1（3 分 18 秒）](docs/demo/output.mp4)
+- [导航演示 2（1 分 23 秒）](docs/demo/output2.mp4)
+- [导航演示 3（3 分 26 秒）](docs/demo/output3.mp4)
+
 ## 建图模式
 
 ```bash
