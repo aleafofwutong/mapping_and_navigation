@@ -57,11 +57,37 @@ def _launch_setup(context):
             raise RuntimeError('Map YAML does not exist: {}'.format(map_path))
 
     nav2_share = Path(get_package_share_directory('nav2_bringup'))
+    bt_navigator_share = Path(get_package_share_directory('nav2_bt_navigator'))
     navigation_share = Path(get_package_share_directory('sentry_navigation'))
     use_sim_time = LaunchConfiguration('use_sim_time')
+    use_path_smoothing = (
+        LaunchConfiguration('use_path_smoothing').perform(context).lower()
+    )
+    if use_path_smoothing not in ('true', 'false'):
+        raise RuntimeError("use_path_smoothing must be true or false")
+    if use_path_smoothing == 'true':
+        behavior_tree_dir = navigation_share / 'behavior_trees'
+        nav_to_pose_bt = behavior_tree_dir / 'navigate_to_pose_with_smoothing.xml'
+        nav_through_poses_bt = (
+            behavior_tree_dir / 'navigate_through_poses_with_smoothing.xml'
+        )
+    else:
+        behavior_tree_dir = bt_navigator_share / 'behavior_trees'
+        nav_to_pose_bt = (
+            behavior_tree_dir / 'navigate_to_pose_w_replanning_and_recovery.xml'
+        )
+        nav_through_poses_bt = (
+            behavior_tree_dir
+            / 'navigate_through_poses_w_replanning_and_recovery.xml'
+        )
+    navigation_param_rewrites = {
+        'use_sim_time': use_sim_time,
+        'default_nav_to_pose_bt_xml': str(nav_to_pose_bt),
+        'default_nav_through_poses_bt_xml': str(nav_through_poses_bt),
+    }
     params_file = RewrittenYaml(
         source_file=LaunchConfiguration('params'),
-        param_rewrites={'use_sim_time': use_sim_time},
+        param_rewrites=navigation_param_rewrites,
         convert_types=True,
     )
     localization_param_rewrites = {
@@ -220,6 +246,20 @@ def _launch_setup(context):
                 launch_arguments=common_arguments.items(),
             )
         )
+        actions.append(
+            Node(
+                package='sentry_navigation',
+                executable='robust_path_filter_node.py',
+                name='robust_path_filter',
+                output='screen',
+                parameters=[
+                    LaunchConfiguration('trajectory_filter_params'),
+                    {'use_sim_time': use_sim_time},
+                ],
+                arguments=['--ros-args', '--log-level', log_level],
+                condition=IfCondition(LaunchConfiguration('use_trajectory_filter')),
+            )
+        )
 
     return actions
 
@@ -234,6 +274,9 @@ def generate_launch_description():
         'slam_params': navigation_share / 'config' / 'slam_toolbox.yaml',
         'pointcloud_params': (
             navigation_share / 'config' / 'pointcloud_to_laserscan.yaml'
+        ),
+        'trajectory_filter_params': (
+            navigation_share / 'config' / 'trajectory_filter.yaml'
         ),
         'rviz_config': description_share / 'rviz' / 'sentry.rviz',
     }
@@ -260,6 +303,16 @@ def generate_launch_description():
         DeclareLaunchArgument(
             'pointcloud_params', default_value=str(defaults['pointcloud_params']),
             description='pointcloud_to_laserscan parameter file.'),
+        DeclareLaunchArgument(
+            'trajectory_filter_params',
+            default_value=str(defaults['trajectory_filter_params']),
+            description='Robust path-filter parameter file.'),
+        DeclareLaunchArgument(
+            'use_trajectory_filter', default_value='false',
+            description='Publish collision-checked /plan_filtered for preview.'),
+        DeclareLaunchArgument(
+            'use_path_smoothing', default_value='true',
+            description='Execute collision-checked smoothed paths in Nav2.'),
         DeclareLaunchArgument(
             'rviz_config', default_value=str(defaults['rviz_config']),
             description='RViz configuration file.'),

@@ -1,27 +1,32 @@
 # Sentry 建图导航工作区
 
-本工作区提供 ROS 2 Humble 下的**建图（mapping）**与**已知地图导航（navigation）**双模式。当前交付以轻量二维仿真形成完整闭环；实机雷达链已接通，但真实底盘驱动和里程计尚未提供，因此不能把本版本当作实机导航安全认证。
+本工作区提供 ROS 2 Humble 下的**建图（mapping）**与**已知地图导航（navigation）**双模式。当前交付以轻量平面运动仿真和三维激光雷达感知形成完整闭环；实机雷达链已接通，但真实底盘驱动和里程计尚未提供，因此不能把本版本当作实机导航安全认证。
 
 ## 架构
 
 ```text
 Nav2 / teleop
       │ /cmd_vel
+      ├── physical_walk（可选 Lite3）→ X30 12 个腿关节（Gazebo）
       ▼
-planar_sim_node（仿真）或未来真实底盘
+planar_sim_node / Gazebo 四足接触 / 未来真实底盘
       ├── /odom + odom → base_footprint
-      └── /lidar/points
-                │
-                ▼
-pointcloud_to_laserscan → /scan
-                ├── SLAM Toolbox → map → odom（mapping）
-                └── AMCL → map → odom（navigation）
+      └── 3D LiDAR → /lidar/points (PointCloud2)
+                         ├── VoxelLayer（三维近场避障）
+                         └── pointcloud_to_laserscan → /scan
+                                      ├── SLAM Toolbox（mapping）
+                                      └── AMCL（navigation）
 ```
 
-静态 TF 由 `robot_state_publisher` 发布：
+模型 TF 由 `robot_state_publisher` 发布；Gazebo 中四条腿的关节角来自 `/joint_states`：
 
 ```text
-base_footprint → base_link → lidar_link
+base_footprint → base_link
+                 ├── lidar_link
+                 ├── FL_HIP → FL_THIGH → FL_SHANK → FL_FOOT
+                 ├── FR_HIP → FR_THIGH → FR_SHANK → FR_FOOT
+                 ├── HL_HIP → HL_THIGH → HL_SHANK → HL_FOOT
+                 └── HR_HIP → HR_THIGH → HR_SHANK → HR_FOOT
 ```
 
 TF 所有权不能重复：mapping 由 SLAM Toolbox 发布 `map → odom`；navigation 由 AMCL 发布；仿真器或真实底盘发布 `odom → base_footprint`。
@@ -33,7 +38,7 @@ TF 所有权不能重复：mapping 由 SLAM Toolbox 发布 `map → odom`；navi
 - 仿真最多运行 1200 秒，可用 `max_runtime_sec` 缩短；到期关闭整套 launch。
 - 相机默认关闭，避免四路 1280×720 未压缩图像约 158 MB/s 的负载。
 - 不自动录制 rosbag、不自动保存地图、不无限循环 PCAP。
-- 点云 DDS 深度为 1；仿真点云 360 射线、5 Hz；Nav2 costmap 与规划频率已降低。
+- 点云 DDS 深度为 1；仿真雷达默认 240×12 线、垂直视场 -15°~15°、4 Hz；Nav2 costmap 与规划频率已降低。
 - `resource_guard.py` 每 2 秒检查磁盘、inode、可用内存和运行日志：
   - 空闲磁盘低于 15 GiB 告警、低于 10 GiB 关闭；
   - 可用内存连续 3 次低于 1 GiB 关闭；
@@ -42,13 +47,16 @@ TF 所有权不能重复：mapping 由 SLAM Toolbox 发布 `map → odom`；navi
 
 ## 依赖
 
-系统需要 ROS 2 Humble、Nav2、SLAM Toolbox、Xacro，以及官方点云投影包。
+系统需要 ROS 2 Humble、Nav2、SLAM Toolbox、Xacro，以及ROS官方点云投影包。
 
 ```bash
-sudo apt-get install --no-install-recommends ros-humble-pointcloud-to-laserscan
+sudo apt-get install --no-install-recommends \
+  ros-humble-pointcloud-to-laserscan \
+  ros-humble-gazebo-ros2-control \
+  ros-humble-ros2-controllers
 ```
 
-本次环境因 sudo 需要交互密码，未能将该包写入系统；测试时只把官方 deb 解压到 `/tmp` 临时 overlay。正式运行前必须执行上述安装。
+以上依赖在当前测试环境已安装；新机器构建前需要执行上述安装。
 
 ## 构建
 
@@ -68,7 +76,8 @@ source /opt/ros/humble/setup.bash
 colcon build --symlink-install --parallel-workers 2 \
   --packages-select \
   sentry_interfaces sentry_hardware sentry_description \
-  sentry_simulation sentry_gazebo sentry_navigation sentry_bringup
+  sentry_simulation sentry_quadruped_control sentry_gazebo \
+  sentry_navigation sentry_bringup
 source install/setup.bash
 ```
 
@@ -78,10 +87,24 @@ source install/setup.bash
 
 系统保留两种互斥仿真后端：
 
-- `simulator:=planar`：默认轻量后端，启动快、资源占用低。
-- `simulator:=gazebo`：Classic Gazebo 物理和三维画面，可与 RViz 同时运行。
+- `simulator:=gazebo`：默认后端，启用 Classic Gazebo 物理、三维画面和四足步态。
+- `simulator:=planar`：轻量后端，启动快、资源占用低，但 X30 四条腿固定不动。
 
-RViz 默认等待仿真模型和轮子 TF 就绪后再启动，并默认关闭局部 costmap 叠层。某些显卡会在主地图与 costmap 同时使用 RViz 的 8-bit 地图着色器时出现纹理采样器冲突，表现为画面逐渐发黄或消失；需要检查 costmap 时可在 RViz Displays 中手动启用 `Local Costmap`。
+默认机器人外观已替换为 Deep Robotics X30，原始文件保留在 `src/sentry_description/urdf/X30.urdf`，导航适配模型位于 `x30_body.xacro`。Gazebo 中 12 个腿关节由 `sentry_quadruped_control` 驱动：默认 `physical_walk` 模式根据 `/cmd_vel` 生成 75% 支撑相的四拍足端轨迹，步幅按每条腿的局部速度乘支撑相时间计算，用带 HipX 的 X30 三维逆运动学得到关节角，并用 IMU 航向保持抑制直行偏航。节点包含 2 秒站立过渡、起停速度渐变、命令/传感器超时、关节限位和速率限制。
+
+Gazebo 模型没有隐藏轮或差速驱动插件。由于当前 X30 碰撞体和惯量是联调模型，足端接触产生的水平冲量不足以提供可重复的导航运动，因此 Gazebo 专用插件会锁定根部高度、横滚/俯仰和无命令时的平面位姿；收到新鲜 `/cmd_vel` 后按机体速度积分 `x/y/yaw`，腿部仍由 `physical_walk` 生成并执行，作为可视化和关节控制闭环。该平面运动辅助只适用于仿真，不能用于真实 X30。仿真通过 Gazebo 真值位姿发布 `/ground_truth/odom`，再转换为 Nav2 使用的 `/odom` 和 `odom -> base_footprint`。Lite3 ONNX 权重不是按 X30 质量、惯量和腿长重新训练的策略，因此默认不叠加策略残差，也不能未经真机动力学和安全验证直接部署到 X30。
+
+两个仿真后端都发布三维点云 `/lidar/points`。轻量后端输出 12×240 的有组织点云，并对地面、墙体和立方体障碍物执行三维射线求交；Gazebo 后端使用相同的扫描规格，但会压缩掉无回波射线，因此消息可能是 `height=1` 的非组织点云。SLAM Toolbox 和 AMCL 仍要求二维 `LaserScan`，所以系统只从雷达中心高度附近切片生成兼容话题 `/scan`，原始三维点云不会被替换或降维。
+
+默认规格相较 360×16、5 Hz 将点吞吐量降低约 60%。Gazebo 默认不绘制传感器射线，但 RViz 仍显示按高度着色的三维点云。需要进一步降低负载时，可在启动命令后追加：
+
+```bash
+lidar_horizontal_samples:=180 lidar_vertical_samples:=8 lidar_rate_hz:=3.0
+```
+
+该低负载档位会把水平角分辨率降低到约 2°，动态障碍更新周期增加到约 333 ms；地图边缘会略粗，远处细小障碍物的漏检概率也会提高，不建议实机高速运行时直接沿用。
+
+RViz 默认等待仿真模型和里程计 TF 就绪后再启动，并默认关闭局部 costmap 叠层。某些显卡会在主地图与 costmap 同时使用 RViz 的 8-bit 地图着色器时出现纹理采样器冲突，表现为画面逐渐发黄或消失；需要检查 costmap 时可在 RViz Displays 中手动启用 `Local Costmap`。
 
 只查看 Gazebo 模型和 RViz：
 
@@ -107,6 +130,15 @@ ros2 launch sentry_bringup bringup.launch.py \
   map:=/home/aleafofwutong/sentry_ws/src/sentry_navigation/maps/sim_room.yaml
 ```
 
+默认使用 `quadruped_control_mode:=physical_walk`，策略残差为 0。可设为 `hybrid_trot` 试验 Lite3 残差、设为 `trot` 使用旧状态名运行确定性步态，或设为 `lite3` 对比原始直连策略；只让 X30 保持站姿时追加 `quadruped_policy_enabled:=false`。运行后可检查：
+
+```bash
+ros2 topic echo /quadruped_controller/status --once
+ros2 control list_controllers
+```
+
+运动时正常状态应为 `physical_walk_active`，静止时为 `standing_ready`；`joint_state_broadcaster` 和 `x30_leg_controller` 应为 `active`。
+
 无桌面或远程机器可设 `gazebo_gui:=false use_rviz:=false`。Gazebo 后端会发布 `/clock`、`/odom`、`odom → base_footprint` 和 `/lidar/points`；固定 link TF 仍由 robot_state_publisher 发布。不要同时运行 planar 和 Gazebo，以免重复发布里程计和点云。
 
 ## 演示视频
@@ -123,7 +155,8 @@ ros2 launch sentry_bringup bringup.launch.py \
 source /opt/ros/humble/setup.bash
 source /home/aleafofwutong/sentry_ws/install/setup.bash
 ros2 launch sentry_bringup bringup.launch.py \
-  mode:=mapping platform:=sim use_rviz:=true max_runtime_sec:=1200
+  mode:=mapping platform:=sim simulator:=gazebo \
+  gazebo_gui:=true use_rviz:=true max_runtime_sec:=1200
 ```
 
 另开终端手动控制：
@@ -151,7 +184,8 @@ ros2 run sentry_navigation safe_save_map.py office_01 \
 
 ```bash
 ros2 launch sentry_bringup bringup.launch.py \
-  mode:=navigation platform:=sim use_rviz:=true \
+  mode:=navigation platform:=sim simulator:=gazebo \
+  gazebo_gui:=true use_rviz:=true \
   map:=/home/aleafofwutong/sentry_ws/src/sentry_navigation/maps/sim_room.yaml \
   max_runtime_sec:=1200
 ```
@@ -176,7 +210,7 @@ ros2 launch sentry_bringup bringup.launch.py \
 上线前必须修改：
 
 - `src/sentry_hardware/config/params.yaml` 中主机网卡 IP、端口和雷达型号；
-- Xacro 中底盘长宽高、雷达 xyz/rpy；
+- X30 躯干高度、雷达 xyz/rpy 和实际站姿；
 - 点云转扫描的高度窗口、量程和角度；
 - Nav2 footprint、速度、加速度和安全距离。
 
@@ -197,6 +231,8 @@ colcon test-result --verbose
 ros2 topic hz /odom
 ros2 topic hz /lidar/points
 ros2 topic hz /scan
+ros2 topic echo /lidar/points --once --field height
+ros2 topic echo /lidar/points --once --field width
 ros2 run tf2_ros tf2_echo odom base_footprint
 ros2 run tf2_ros tf2_echo base_link lidar_link
 ```
@@ -223,6 +259,7 @@ ros2 run tf2_ros tf2_echo base_link lidar_link
 ## 实机尚未完成
 
 - 真实 `/cmd_vel` 底盘执行器与急停；
+- X30 关节状态、步态控制器、足端接触和机身状态估计；
 - 编码器/轮速里程计及真实 `odom → base_footprint`；
 - 底盘运动学与硬件速度/制动限制；
 - 实测 footprint、雷达六自由度外参及盲区；
@@ -230,3 +267,9 @@ ros2 run tf2_ros tf2_echo base_link lidar_link
 - 实机 AMCL 精度、动态避障和断连恢复测试。
 
 在上述项目完成前，只能将 hardware 模式用于传感器与建图联调，不能用于无人值守运动。
+
+## 启动命令
+
+'''bash
+ros2 launch sentry_bringup bringup.launch.py   mode:=navigation platform:=sim simulator:=gazebo   disk_warning_gib:=8.0 disk_stop_gib:=5.0
+'''

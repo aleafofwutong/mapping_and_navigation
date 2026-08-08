@@ -1,132 +1,143 @@
 <?xml version="1.0"?>
-<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="sentry">
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="x30_sentry">
   <xacro:arg name="base_length" default="0.60"/>
   <xacro:arg name="base_width" default="0.50"/>
   <xacro:arg name="base_height" default="0.30"/>
+  <!-- Start with a small clearance so the first contact is not a penetration. -->
+  <xacro:arg name="x30_base_elevation" default="0.52"/>
   <xacro:arg name="lidar_x" default="0.0"/>
   <xacro:arg name="lidar_y" default="0.0"/>
-  <xacro:arg name="lidar_z" default="0.40"/>
+  <xacro:arg name="lidar_z" default="0.18"/>
+  <xacro:arg name="lidar_horizontal_samples" default="240"/>
+  <xacro:arg name="lidar_vertical_samples" default="12"/>
+  <xacro:arg name="lidar_rate_hz" default="4.0"/>
+  <xacro:arg name="lidar_visualize" default="false"/>
+  <xacro:arg name="lidar_min_elevation" default="-0.261799388"/>
+  <xacro:arg name="lidar_max_elevation" default="0.261799388"/>
 
-  <xacro:property name="base_length" value="$(arg base_length)"/>
-  <xacro:property name="base_width" value="$(arg base_width)"/>
-  <xacro:property name="base_height" value="$(arg base_height)"/>
-  <xacro:property name="wheel_radius" value="0.10"/>
-  <xacro:property name="wheel_width" value="0.045"/>
-  <xacro:property name="wheel_separation" value="0.50"/>
-  <xacro:property name="wheel_x" value="0.0"/>
-  <xacro:property name="ground_clearance" value="0.0"/>
-  <xacro:property name="base_mass" value="12.0"/>
+  <xacro:include filename="$(find sentry_description)/urdf/x30_body.xacro"/>
 
-  <material name="sentry_gray"><color rgba="0.22 0.25 0.28 1.0"/></material>
-  <material name="wheel_black"><color rgba="0.03 0.03 0.03 1.0"/></material>
-  <material name="lidar_black"><color rgba="0.04 0.04 0.04 1.0"/></material>
+  <xacro:property name="base_elevation" value="$(arg x30_base_elevation)"/>
 
   <link name="base_footprint"/>
-  <joint name="base_footprint_joint" type="fixed">
-    <parent link="base_footprint"/>
-    <child link="base_link"/>
-    <origin xyz="0 0 ${base_height / 2.0 + wheel_radius + ground_clearance}" rpy="0 0 0"/>
-  </joint>
+  <xacro:x30_body
+    parent="base_footprint"
+    base_elevation="$(arg x30_base_elevation)"
+    lidar_x="$(arg lidar_x)"
+    lidar_y="$(arg lidar_y)"
+    lidar_z="$(arg lidar_z)"
+    lidar_roll="0"
+    lidar_pitch="0"
+    lidar_yaw="0"
+    leg_joint_type="revolute"/>
 
-  <link name="base_link">
-    <visual>
-      <geometry><box size="${base_length} ${base_width} ${base_height}"/></geometry>
-      <material name="sentry_gray"/>
-    </visual>
-    <collision>
-      <geometry><box size="${base_length} ${base_width} ${base_height}"/></geometry>
-    </collision>
-    <inertial>
-      <mass value="${base_mass}"/>
-      <inertia
-        ixx="${base_mass * (base_width * base_width + base_height * base_height) / 12.0}"
-        ixy="0" ixz="0"
-        iyy="${base_mass * (base_length * base_length + base_height * base_height) / 12.0}"
-        iyz="0"
-        izz="${base_mass * (base_length * base_length + base_width * base_width) / 12.0}"/>
-    </inertial>
-  </link>
-
-  <xacro:macro name="drive_wheel" params="side sign sign_y">
-    <link name="${side}_wheel_link">
-      <visual>
-        <origin rpy="${pi / 2.0} 0 0"/>
-        <geometry><cylinder radius="${wheel_radius}" length="${wheel_width}"/></geometry>
-        <material name="wheel_black"/>
-      </visual>
-      <collision>
-        <origin rpy="${pi / 2.0} 0 0"/>
-        <geometry><cylinder radius="${wheel_radius}" length="${wheel_width}"/></geometry>
-      </collision>
-      <inertial>
-        <mass value="1.0"/>
-        <inertia ixx="0.003" ixy="0" ixz="0" iyy="0.005" iyz="0" izz="0.003"/>
-      </inertial>
-    </link>
-    <joint name="${side}_wheel_joint" type="continuous">
-      <parent link="base_link"/>
-      <child link="${side}_wheel_link"/>
-      <origin xyz="${wheel_x + base_length * sign_y / 4} ${sign * wheel_separation / 2.0} ${-base_height / 2.0}"/>
-      <axis xyz="0 1 0"/>
+  <xacro:macro name="controlled_leg_joint" params="name initial_position">
+    <joint name="${name}">
+      <command_interface name="position"/>
+      <state_interface name="position">
+        <param name="initial_value">${initial_position}</param>
+      </state_interface>
+      <state_interface name="velocity"/>
     </joint>
-    <gazebo reference="${side}_wheel_link">
-      <mu1>1.0</mu1><mu2>1.0</mu2><kp>1000000</kp><kd>10</kd>
-    </gazebo>
   </xacro:macro>
-  <xacro:drive_wheel side="left" sign="1" sign_y="1"/>
-  <xacro:drive_wheel side="left_rear" sign="1" sign_y="-1"/>
-  <xacro:drive_wheel side="right" sign="-1" sign_y="1" />
-  <xacro:drive_wheel side="right_rear" sign="-1" sign_y="-1"/>
 
-  <link name="caster_link">
-    <visual><geometry><sphere radius="0.055"/></geometry><material name="wheel_black"/></visual>
-    <collision><geometry><sphere radius="0.055"/></geometry></collision>
-    <inertial><mass value="0.3"/><inertia ixx="0.0004" ixy="0" ixz="0" iyy="0.0004" iyz="0" izz="0.0004"/></inertial>
-  </link>
-  <joint name="caster_joint" type="fixed">
-    <parent link="base_link"/>
-    <child link="caster_link"/>
-    <origin xyz="-0.22 0 ${-base_height / 2.0 - wheel_radius + 0.055}"/>
-  </joint>
-  <gazebo reference="caster_link"><mu1>0.0</mu1><mu2>0.0</mu2></gazebo>
+  <ros2_control name="X30LegSystem" type="system">
+    <hardware>
+      <plugin>gazebo_ros2_control/GazeboSystem</plugin>
+    </hardware>
+    <xacro:controlled_leg_joint name="FL_HipX_joint" initial_position="0.0"/>
+    <xacro:controlled_leg_joint name="FL_HipY_joint" initial_position="-0.65"/>
+    <xacro:controlled_leg_joint name="FL_Knee_joint" initial_position="1.30"/>
+    <xacro:controlled_leg_joint name="FR_HipX_joint" initial_position="0.0"/>
+    <xacro:controlled_leg_joint name="FR_HipY_joint" initial_position="-0.65"/>
+    <xacro:controlled_leg_joint name="FR_Knee_joint" initial_position="1.30"/>
+    <xacro:controlled_leg_joint name="HL_HipX_joint" initial_position="0.0"/>
+    <xacro:controlled_leg_joint name="HL_HipY_joint" initial_position="-0.65"/>
+    <xacro:controlled_leg_joint name="HL_Knee_joint" initial_position="1.30"/>
+    <xacro:controlled_leg_joint name="HR_HipX_joint" initial_position="0.0"/>
+    <xacro:controlled_leg_joint name="HR_HipY_joint" initial_position="-0.65"/>
+    <xacro:controlled_leg_joint name="HR_Knee_joint" initial_position="1.30"/>
+  </ros2_control>
 
-  <joint name="lidar_joint" type="fixed">
-    <parent link="base_link"/>
-    <child link="lidar_link"/>
-    <origin xyz="$(arg lidar_x) $(arg lidar_y) $(arg lidar_z)" rpy="0 0 0"/>
-  </joint>
-  <link name="lidar_link">
-    <visual>
-      <origin xyz="0 0 0.04"/>
-      <geometry><cylinder radius="0.055" length="0.08"/></geometry>
-      <material name="lidar_black"/>
-    </visual>
-    <collision>
-      <origin xyz="0 0 0.04"/>
-      <geometry><cylinder radius="0.055" length="0.08"/></geometry>
-    </collision>
-    <inertial>
-      <origin xyz="0 0 0.04"/>
-      <mass value="0.5"/>
-      <inertia ixx="0.00067" ixy="0" ixz="0" iyy="0.00067" iyz="0" izz="0.00076"/>
-    </inertial>
-  </link>
+  <gazebo reference="base_link">
+    <material>Gazebo/Grey</material>
+    <sensor name="base_imu" type="imu">
+      <always_on>true</always_on>
+      <update_rate>100</update_rate>
+      <visualize>false</visualize>
+      <plugin name="base_imu_ros" filename="libgazebo_ros_imu_sensor.so">
+        <ros>
+          <remapping>~/out:=/imu/data</remapping>
+        </ros>
+        <frame_name>base_link</frame_name>
+        <initial_orientation_as_reference>false</initial_orientation_as_reference>
+      </plugin>
+    </sensor>
+  </gazebo>
 
-  <gazebo reference="base_link"><material>Gazebo/Grey</material></gazebo>
+  <gazebo>
+    <plugin
+      name="x30_initial_pose"
+      filename="libx30_initial_pose_plugin.so">
+      <stabilization
+        enabled="true"
+        commanded_motion="true"
+        base_z="$(arg x30_base_elevation)"
+        upright_kp="1200.0"
+        upright_kd="80.0"
+        height_kp="4000.0"
+        height_kd="250.0"/>
+      <joint name="FL_HipX_joint" position="0.0"/>
+      <joint name="FL_HipY_joint" position="-0.65"/>
+      <joint name="FL_Knee_joint" position="1.30"/>
+      <joint name="FR_HipX_joint" position="0.0"/>
+      <joint name="FR_HipY_joint" position="-0.65"/>
+      <joint name="FR_Knee_joint" position="1.30"/>
+      <joint name="HL_HipX_joint" position="0.0"/>
+      <joint name="HL_HipY_joint" position="-0.65"/>
+      <joint name="HL_Knee_joint" position="1.30"/>
+      <joint name="HR_HipX_joint" position="0.0"/>
+      <joint name="HR_HipY_joint" position="-0.65"/>
+      <joint name="HR_Knee_joint" position="1.30"/>
+    </plugin>
+  </gazebo>
   <gazebo reference="lidar_link">
     <material>Gazebo/Black</material>
-    <sensor name="lidar" type="ray">
+    <sensor name="lidar_3d" type="ray">
       <always_on>true</always_on>
-      <visualize>true</visualize>
-      <update_rate>5.0</update_rate>
+      <visualize>$(arg lidar_visualize)</visualize>
+      <update_rate>$(arg lidar_rate_hz)</update_rate>
       <pose>0 0 0 0 0 0</pose>
       <ray>
-        <scan><horizontal><samples>360</samples><resolution>1</resolution><min_angle>-${pi}</min_angle><max_angle>${pi}</max_angle></horizontal></scan>
-        <range><min>0.20</min><max>12.0</max><resolution>0.01</resolution></range>
-        <noise><type>gaussian</type><mean>0.0</mean><stddev>0.005</stddev></noise>
+        <scan>
+          <horizontal>
+            <samples>$(arg lidar_horizontal_samples)</samples>
+            <resolution>1</resolution>
+            <min_angle>-${pi}</min_angle>
+            <max_angle>${pi}</max_angle>
+          </horizontal>
+          <vertical>
+            <samples>$(arg lidar_vertical_samples)</samples>
+            <resolution>1</resolution>
+            <min_angle>$(arg lidar_min_elevation)</min_angle>
+            <max_angle>$(arg lidar_max_elevation)</max_angle>
+          </vertical>
+        </scan>
+        <range>
+          <min>0.20</min>
+          <max>12.0</max>
+          <resolution>0.01</resolution>
+        </range>
+        <noise>
+          <type>gaussian</type>
+          <mean>0.0</mean>
+          <stddev>0.005</stddev>
+        </noise>
       </ray>
       <plugin name="lidar_ros" filename="libgazebo_ros_ray_sensor.so">
-        <ros><remapping>~/out:=/lidar/points</remapping></ros>
+        <ros>
+          <remapping>~/out:=/lidar/points</remapping>
+        </ros>
         <output_type>sensor_msgs/PointCloud2</output_type>
         <frame_name>lidar_link</frame_name>
       </plugin>
@@ -134,37 +145,19 @@
   </gazebo>
 
   <gazebo>
-    <plugin name="diff_drive" filename="libgazebo_ros_diff_drive.so">
-      <ros><remapping>cmd_vel:=/cmd_vel</remapping><remapping>odom:=/odom</remapping></ros>
-      <update_rate>20</update_rate>
-      <num_wheel_pairs>2</num_wheel_pairs>
-      <left_joint>left_wheel_joint</left_joint>
-      <right_joint>right_wheel_joint</right_joint>
-      <left_joint>left_rear_wheel_joint</left_joint>
-      <right_joint>right_rear_wheel_joint</right_joint>
-      <wheel_separation>${wheel_separation}</wheel_separation>
-      <wheel_separation>${wheel_separation}</wheel_separation>
-      <wheel_diameter>${2.0 * wheel_radius}</wheel_diameter>
-      <wheel_diameter>${2.0 * wheel_radius}</wheel_diameter>
-      <max_wheel_torque>100</max_wheel_torque>
-      <max_wheel_acceleration>4.0</max_wheel_acceleration>
-      <publish_odom>true</publish_odom>
-      <publish_odom_tf>true</publish_odom_tf>
-      <publish_wheel_tf>false</publish_wheel_tf>
-      <odometry_frame>odom</odometry_frame>
-      <robot_base_frame>base_footprint</robot_base_frame>
+    <plugin name="gazebo_ros2_control" filename="libgazebo_ros2_control.so">
+      <parameters>$(find sentry_quadruped_control)/config/controllers.yaml</parameters>
     </plugin>
 
-    <!-- robot_state_publisher needs joint states for the four continuous wheel joints. -->
-    <plugin name="joint_state_publisher" filename="libgazebo_ros_joint_state_publisher.so">
+    <plugin name="ground_truth_pose" filename="libgazebo_ros_p3d.so">
       <ros>
-        <remapping>~/out:=/joint_states</remapping>
+        <remapping>odom:=/ground_truth/odom</remapping>
       </ros>
-      <update_rate>30</update_rate>
-      <joint_name>left_wheel_joint</joint_name>
-      <joint_name>left_rear_wheel_joint</joint_name>
-      <joint_name>right_wheel_joint</joint_name>
-      <joint_name>right_rear_wheel_joint</joint_name>
+      <!-- Gazebo collapses the fixed base_footprint -> base_link joint. -->
+      <body_name>base_footprint</body_name>
+      <frame_name>world</frame_name>
+      <update_rate>50</update_rate>
+      <gaussian_noise>0.0</gaussian_noise>
     </plugin>
   </gazebo>
 </robot>

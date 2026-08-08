@@ -87,6 +87,16 @@ def _configure(context):
         ),
     ]
 
+    if platform == 'sim' and simulator == 'planar':
+        actions.append(
+            LogInfo(
+                msg=(
+                    'The planar simulator uses a fixed-leg X30 model. '
+                    'Use simulator:=gazebo to animate the quadruped gait.'
+                )
+            )
+        )
+
     if not (platform == 'sim' and simulator == 'gazebo'):
         actions.append(
             _include(
@@ -104,6 +114,13 @@ def _configure(context):
                 {
                     'use_sim_time': 'false',
                     'max_runtime_sec': max_runtime,
+                    'lidar_rate_hz': LaunchConfiguration('lidar_rate_hz'),
+                    'lidar_horizontal_samples': LaunchConfiguration(
+                        'lidar_horizontal_samples'
+                    ),
+                    'lidar_vertical_samples': LaunchConfiguration(
+                        'lidar_vertical_samples'
+                    ),
                     'log_level': log_level,
                 },
             )
@@ -117,7 +134,42 @@ def _configure(context):
                     'world': LaunchConfiguration('world'),
                     'gui': LaunchConfiguration('gazebo_gui'),
                     'paused': LaunchConfiguration('gazebo_paused'),
+                    'spawn_z': LaunchConfiguration('spawn_z'),
+                    'x30_base_elevation': LaunchConfiguration('x30_base_elevation'),
+                    'auto_unpause': LaunchConfiguration('auto_unpause'),
+                    'unpause_delay_sec': LaunchConfiguration('unpause_delay_sec'),
                     'max_runtime_sec': max_runtime,
+                    'lidar_rate_hz': LaunchConfiguration('lidar_rate_hz'),
+                    'lidar_horizontal_samples': LaunchConfiguration(
+                        'lidar_horizontal_samples'
+                    ),
+                    'lidar_vertical_samples': LaunchConfiguration(
+                        'lidar_vertical_samples'
+                    ),
+                    'lidar_visualize': LaunchConfiguration(
+                        'gazebo_lidar_visualize'
+                    ),
+                    'quadruped_policy_enabled': LaunchConfiguration(
+                        'quadruped_policy_enabled'
+                    ),
+                    'quadruped_control_rate_hz': LaunchConfiguration(
+                        'quadruped_control_rate_hz'
+                    ),
+                    'quadruped_control_mode': LaunchConfiguration(
+                        'quadruped_control_mode'
+                    ),
+                    'quadruped_policy_residual_scale': LaunchConfiguration(
+                        'quadruped_policy_residual_scale'
+                    ),
+                    'quadruped_position_kp': LaunchConfiguration(
+                        'quadruped_position_kp'
+                    ),
+                    'quadruped_position_kd': LaunchConfiguration(
+                        'quadruped_position_kd'
+                    ),
+                    'quadruped_joint_command_rate_limit': LaunchConfiguration(
+                        'quadruped_joint_command_rate_limit'
+                    ),
                 },
             )
         )
@@ -144,6 +196,12 @@ def _configure(context):
                 'use_rviz': 'true' if use_rviz else 'false',
                 'auto_initial_pose': (
                     'true' if platform == 'sim' and mode == 'navigation' else 'false'
+                ),
+                'use_trajectory_filter': LaunchConfiguration(
+                    'use_trajectory_filter'
+                ),
+                'use_path_smoothing': LaunchConfiguration(
+                    'use_path_smoothing'
                 ),
                 'log_level': log_level,
             },
@@ -177,7 +235,7 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('mode', default_value='mapping'),
         DeclareLaunchArgument('platform', default_value='sim'),
-        DeclareLaunchArgument('simulator', default_value='planar'),
+        DeclareLaunchArgument('simulator', default_value='gazebo'),
         DeclareLaunchArgument('map', default_value=''),
         DeclareLaunchArgument(
             'world',
@@ -188,9 +246,26 @@ def generate_launch_description():
             ),
         ),
         DeclareLaunchArgument('gazebo_gui', default_value='true'),
-        DeclareLaunchArgument('gazebo_paused', default_value='false'),
+        DeclareLaunchArgument('gazebo_paused', default_value='true'),
+        DeclareLaunchArgument('spawn_z', default_value='0.0'),
+        DeclareLaunchArgument('x30_base_elevation', default_value='0.52'),
+        DeclareLaunchArgument('auto_unpause', default_value='true'),
+        DeclareLaunchArgument('unpause_delay_sec', default_value='1.0'),
         DeclareLaunchArgument('use_rviz', default_value='true'),
         DeclareLaunchArgument('use_camera', default_value='false'),
+        DeclareLaunchArgument('use_trajectory_filter', default_value='false'),
+        DeclareLaunchArgument('use_path_smoothing', default_value='true'),
+        DeclareLaunchArgument('lidar_rate_hz', default_value='4.0'),
+        DeclareLaunchArgument('lidar_horizontal_samples', default_value='240'),
+        DeclareLaunchArgument('lidar_vertical_samples', default_value='12'),
+        DeclareLaunchArgument('gazebo_lidar_visualize', default_value='false'),
+        DeclareLaunchArgument('quadruped_policy_enabled', default_value='true'),
+        DeclareLaunchArgument('quadruped_control_rate_hz', default_value='50.0'),
+        DeclareLaunchArgument('quadruped_control_mode', default_value='physical_walk'),
+        DeclareLaunchArgument('quadruped_policy_residual_scale', default_value='0.0'),
+        DeclareLaunchArgument('quadruped_position_kp', default_value='100.0'),
+        DeclareLaunchArgument('quadruped_position_kd', default_value='2.5'),
+        DeclareLaunchArgument('quadruped_joint_command_rate_limit', default_value='6.0'),
         DeclareLaunchArgument('max_runtime_sec', default_value='1200.0'),
         DeclareLaunchArgument('log_level', default_value='info'),
         DeclareLaunchArgument('monitor_path', default_value=str(workspace_root)),

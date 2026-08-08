@@ -7,7 +7,7 @@ pointcloud_to_laserscan:
     angle_min: -3.14159265
     angle_max: 3.14159265
     angle_increment: 0.008726646
-    scan_time: 0.20
+    scan_time: 0.25
     range_min: 0.20
     range_max: 12.0
     use_inf: true

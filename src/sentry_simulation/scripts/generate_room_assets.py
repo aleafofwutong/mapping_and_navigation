@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate deterministic planar, PGM, and Gazebo room assets from one YAML."""
+"""Generate deterministic lightweight-sim, PGM, and Gazebo assets from one YAML."""
 
 import argparse
 import math
@@ -105,8 +105,25 @@ def generate_world(data):
   <world name="sentry_room">
     <physics name="bounded_ode" type="ode"><max_step_size>0.002</max_step_size><real_time_update_rate>500</real_time_update_rate><real_time_factor>1.0</real_time_factor></physics>
     <scene><ambient>0.45 0.45 0.45 1</ambient><background>0.75 0.80 0.85 1</background></scene>
-    <include><uri>model://sun</uri></include>
-    <include><uri>model://ground_plane</uri></include>
+    <light name="sun" type="directional">
+      <cast_shadows>true</cast_shadows>
+      <pose>0 0 10 0 0 0</pose>
+      <diffuse>0.8 0.8 0.8 1</diffuse>
+      <specular>0.2 0.2 0.2 1</specular>
+      <direction>-0.5 0.5 -1</direction>
+    </light>
+    <model name="ground_plane">
+      <static>true</static>
+      <link name="link">
+        <collision name="collision">
+          <geometry><plane><normal>0 0 1</normal><size>100 100</size></plane></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><plane><normal>0 0 1</normal><size>100 100</size></plane></geometry>
+          <material><ambient>0.65 0.65 0.65 1</ambient></material>
+        </visual>
+      </link>
+    </model>
 {}
     <gui fullscreen="0"><camera name="overview"><pose>7 -9 10 0 0.65 2.25</pose><view_controller>orbit</view_controller></camera></gui>
   </world>
@@ -126,7 +143,7 @@ def generate_planar(data):
     text = f'''planar_sim_node:
   ros__parameters:
     update_rate_hz: 20.0
-    lidar_rate_hz: 5.0
+    lidar_rate_hz: 4.0
     max_linear_speed: 0.35
     max_angular_speed: 0.8
     max_linear_acceleration: 2.0
@@ -141,9 +158,16 @@ def generate_planar(data):
     room_max_x: {room['max_x']}
     room_max_y: {room['max_y']}
     obstacles: [{indented}]
-    lidar_ray_count: 360
+    lidar_horizontal_ray_count: 240
+    lidar_vertical_ray_count: 12
+    lidar_min_elevation: -0.261799388
+    lidar_max_elevation: 0.261799388
+    lidar_height: 0.826
     lidar_min_range: 0.20
     lidar_max_range: 12.0
+    room_wall_thickness: {room['wall_thickness']}
+    room_wall_height: {room['wall_height']}
+    obstacle_height: {room['wall_height']}
     max_runtime_sec: 1200.0
 '''
     return text.encode('utf-8')

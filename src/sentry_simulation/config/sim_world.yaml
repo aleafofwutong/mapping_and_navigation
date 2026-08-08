@@ -1,7 +1,7 @@
 planar_sim_node:
   ros__parameters:
     update_rate_hz: 20.0
-    lidar_rate_hz: 5.0
+    lidar_rate_hz: 4.0
     max_linear_speed: 0.35
     max_angular_speed: 0.8
     max_linear_acceleration: 2.0
@@ -16,7 +16,14 @@ planar_sim_node:
     room_max_x: 5.0
     room_max_y: 4.0
     obstacles: [-1.8, -0.8, -0.8, 1.2, 1.0, -2.2, 2.0, -1.2, 1.5, 0.8, 2.8, 1.5]
-    lidar_ray_count: 360
+    lidar_horizontal_ray_count: 240
+    lidar_vertical_ray_count: 12
+    lidar_min_elevation: -0.261799388
+    lidar_max_elevation: 0.261799388
+    lidar_height: 0.826
     lidar_min_range: 0.20
     lidar_max_range: 12.0
+    room_wall_thickness: 0.1
+    room_wall_height: 1.0
+    obstacle_height: 1.0
     max_runtime_sec: 1200.0

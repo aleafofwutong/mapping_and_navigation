@@ -1,0 +1,22 @@
+ros2 launch sentry_bringup bringup.launch.py \
+  mode:=mapping platform:=sim simulator:=gazebo \
+  gazebo_gui:=true use_rviz:=true max_runtime_sec:=1200
+
+
+## 若空间不足，可用
+source install/setup.bash
+ros2 launch sentry_bringup bringup.launch.py \
+  mode:=navigation platform:=sim simulator:=gazebo \
+  disk_warning_gib:=8.0 disk_stop_gib:=5.0
+
+
+命令行发布nav goal
+
+ros2 action send_goal /navigate_to_pose   nav2_msgs/action/NavigateToPose   "{pose: {header: {frame_id: map}, pose: {position: {x: 0.5, y: 0, z: 0.0}, orientation: {z: 0.0, w: 0.0}}}}"   --feedback
+
+
+建图命令
+
+ros2 launch sentry_bringup bringup.launch.py mode:=mapping platform:=sim simulator:=gazebo
+
+手动控制命令

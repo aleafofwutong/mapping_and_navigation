@@ -1,0 +1,26 @@
+robust_path_filter:
+  ros__parameters:
+    input_topic: /plan
+    output_topic: /plan_filtered
+    map_topic: /map
+    diagnostics_topic: /diagnostics
+    spacing: 0.05
+    smoothness: 12.0
+    robust_scale: 0.08
+    iterations: 8
+    max_deviation: 0.18
+    collision_sample_spacing: 0.025
+    # Keep zero when the map has already been inflated. Set approximately 0.43
+    # for a conservative circle around the 0.64 x 0.56 m robot footprint when
+    # checking an uninflated occupancy map.
+    robot_radius: 0.0
+    backoff_steps: 20
+    max_route_points: 20000
+    max_collision_samples: 200000
+    maximum_path_age_sec: 2.0
+    # Static /map messages do not need an age limit. Use a positive timeout for
+    # a live costmap after adding the required frame transform handling.
+    maximum_map_age_sec: 0.0
+    preserve_endpoint_orientations: true
+    free_threshold: 0.25
+    occupied_threshold: 0.65

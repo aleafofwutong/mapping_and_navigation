@@ -32,6 +32,20 @@ TEST(ModelTest, FindsForwardRectangleIntersection)
     rayRectangleDistance({0.0, 0.0}, {-1.0, 0.0}, rectangle).has_value());
 }
 
+TEST(ModelTest, FindsForwardBoxIntersectionInThreeDimensions)
+{
+  const Box3 box{2.0, -1.0, 0.0, 4.0, 1.0, 1.0};
+  const auto hit = rayBoxDistance(
+    {0.0, 0.0, 0.5}, {1.0, 0.0, 0.0}, box);
+  ASSERT_TRUE(hit.has_value());
+  EXPECT_DOUBLE_EQ(*hit, 2.0);
+
+  EXPECT_FALSE(
+    rayBoxDistance({0.0, 0.0, 1.5}, {1.0, 0.0, 0.0}, box).has_value());
+  EXPECT_FALSE(
+    rayBoxDistance({0.0, 0.0, 0.5}, {-1.0, 0.0, 0.0}, box).has_value());
+}
+
 TEST(ModelTest, ApproachesVelocityWithoutOvershoot)
 {
   EXPECT_DOUBLE_EQ(approachVelocity(0.0, 2.0, 3.0, 0.25), 0.75);

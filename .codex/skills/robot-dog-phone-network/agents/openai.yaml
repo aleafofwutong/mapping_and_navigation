@@ -1,0 +1,4 @@
+interface:
+  display_name: "Robot Dog Phone Network"
+  short_description: "Diagnose phone-tethered robot network routing"
+  default_prompt: "Use $robot-dog-phone-network to diagnose and restore the phone-tethered network path to the robot without starting motion nodes."

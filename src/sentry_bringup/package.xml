@@ -14,6 +14,7 @@
   <exec_depend>launch_ros</exec_depend>
   <exec_depend>nav2_bringup</exec_depend>
   <exec_depend>sentry_navigation</exec_depend>
+  <exec_depend>sentry_quadruped_control</exec_depend>
   <exec_depend>sentry_gazebo</exec_depend>
   <exec_depend>sentry_hardware</exec_depend>
   <exec_depend>sentry_description</exec_depend>

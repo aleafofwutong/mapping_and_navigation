@@ -27,8 +27,11 @@ namespace
 {
 
 constexpr double kPi = 3.14159265358979323846;
+constexpr double kRayEpsilon = 1.0e-12;
 constexpr std::size_t kMaxObstacleCount = 256U;
-constexpr int kMaxLidarRayCount = 4096;
+constexpr int kMaxHorizontalLidarRayCount = 4096;
+constexpr int kMaxVerticalLidarRayCount = 128;
+constexpr std::size_t kMaxLidarPointCount = 65536U;
 constexpr int kMaxIntegrationSubsteps = 100;
 
 geometry_msgs::msg::Quaternion yawQuaternion(double yaw)
@@ -91,8 +94,9 @@ public:
 
     RCLCPP_INFO(
       get_logger(),
-      "planar simulator ready | update=%.1f Hz lidar=%.1f Hz rays=%d runtime=%.1f s",
-      update_rate_hz_, lidar_rate_hz_, lidar_ray_count_, max_runtime_sec_);
+      "planar simulator ready | update=%.1f Hz lidar=%.1f Hz points=%dx%d runtime=%.1f s",
+      update_rate_hz_, lidar_rate_hz_, lidar_horizontal_ray_count_,
+      lidar_vertical_ray_count_, max_runtime_sec_);
     if (max_runtime_sec_ <= 0.0) {
       RCLCPP_WARN(
         get_logger(),
@@ -106,7 +110,7 @@ private:
   void declareParameters()
   {
     declare_parameter("update_rate_hz", 20.0);
-    declare_parameter("lidar_rate_hz", 5.0);
+    declare_parameter("lidar_rate_hz", 4.0);
     declare_parameter("max_linear_speed", 0.35);
     declare_parameter("max_angular_speed", 0.8);
     declare_parameter("max_linear_acceleration", 2.0);
@@ -121,9 +125,16 @@ private:
     declare_parameter("room_max_x", 5.0);
     declare_parameter("room_max_y", 4.0);
     declare_parameter("obstacles", std::vector<double>{});
-    declare_parameter("lidar_ray_count", 360);
+    declare_parameter("lidar_horizontal_ray_count", 240);
+    declare_parameter("lidar_vertical_ray_count", 12);
+    declare_parameter("lidar_min_elevation", -0.261799388);
+    declare_parameter("lidar_max_elevation", 0.261799388);
+    declare_parameter("lidar_height", 0.826);
     declare_parameter("lidar_min_range", 0.05);
     declare_parameter("lidar_max_range", 12.0);
+    declare_parameter("room_wall_thickness", 0.10);
+    declare_parameter("room_wall_height", 1.0);
+    declare_parameter("obstacle_height", 1.0);
     declare_parameter("max_runtime_sec", 1200.0);
   }
 
@@ -147,8 +158,17 @@ private:
       finiteParameter(*this, "room_max_y")};
     lidar_min_range_ = finiteParameter(*this, "lidar_min_range");
     lidar_max_range_ = finiteParameter(*this, "lidar_max_range");
+    lidar_min_elevation_ = finiteParameter(*this, "lidar_min_elevation");
+    lidar_max_elevation_ = finiteParameter(*this, "lidar_max_elevation");
+    lidar_height_ = finiteParameter(*this, "lidar_height");
+    room_wall_thickness_ = finiteParameter(*this, "room_wall_thickness");
+    room_wall_height_ = finiteParameter(*this, "room_wall_height");
+    obstacle_height_ = finiteParameter(*this, "obstacle_height");
     max_runtime_sec_ = finiteParameter(*this, "max_runtime_sec");
-    lidar_ray_count_ = static_cast<int>(get_parameter("lidar_ray_count").as_int());
+    lidar_horizontal_ray_count_ = static_cast<int>(
+      get_parameter("lidar_horizontal_ray_count").as_int());
+    lidar_vertical_ray_count_ = static_cast<int>(
+      get_parameter("lidar_vertical_ray_count").as_int());
 
     requirePositive(update_rate_hz_, "update_rate_hz");
     requirePositive(lidar_rate_hz_, "lidar_rate_hz");
@@ -159,15 +179,46 @@ private:
     requirePositive(command_timeout_sec_, "command_timeout_sec");
     requirePositive(robot_radius_, "robot_radius");
     requirePositive(lidar_max_range_, "lidar_max_range");
+    requirePositive(lidar_height_, "lidar_height");
+    requirePositive(room_wall_thickness_, "room_wall_thickness");
+    requirePositive(room_wall_height_, "room_wall_height");
+    requirePositive(obstacle_height_, "obstacle_height");
     if (lidar_min_range_ < 0.0 || lidar_min_range_ >= lidar_max_range_) {
       throw std::invalid_argument(
               "lidar_min_range must be non-negative and below lidar_max_range");
     }
-    if (lidar_ray_count_ < 1 || lidar_ray_count_ > kMaxLidarRayCount) {
-      throw std::invalid_argument("lidar_ray_count must be in [1, 4096]");
+    if (lidar_horizontal_ray_count_ < 1 ||
+      lidar_horizontal_ray_count_ > kMaxHorizontalLidarRayCount)
+    {
+      throw std::invalid_argument(
+              "lidar_horizontal_ray_count must be in [1, 4096]");
+    }
+    if (lidar_vertical_ray_count_ < 2 ||
+      lidar_vertical_ray_count_ > kMaxVerticalLidarRayCount)
+    {
+      throw std::invalid_argument(
+              "lidar_vertical_ray_count must be in [2, 128]");
+    }
+    const auto lidar_point_count =
+      static_cast<std::size_t>(lidar_horizontal_ray_count_) *
+      static_cast<std::size_t>(lidar_vertical_ray_count_);
+    if (lidar_point_count > kMaxLidarPointCount) {
+      throw std::invalid_argument("3D lidar point count must not exceed 65536");
+    }
+    if (lidar_min_elevation_ >= lidar_max_elevation_ ||
+      lidar_min_elevation_ <= -0.5 * kPi ||
+      lidar_max_elevation_ >= 0.5 * kPi)
+    {
+      throw std::invalid_argument(
+              "lidar elevation limits must be ordered inside (-pi/2, pi/2)");
     }
     if (room_.min_x >= room_.max_x || room_.min_y >= room_.max_y) {
       throw std::invalid_argument("room bounds must have positive width and height");
+    }
+    if (2.0 * room_wall_thickness_ >= room_.max_x - room_.min_x ||
+      2.0 * room_wall_thickness_ >= room_.max_y - room_.min_y)
+    {
+      throw std::invalid_argument("room_wall_thickness is too large for the room");
     }
 
     const auto flat_obstacles = get_parameter("obstacles").as_double_array();
@@ -319,52 +370,129 @@ private:
     cloud.header.stamp = now();
     cloud.header.frame_id = "lidar_link";
     cloud.height = 1U;
-    cloud.is_dense = true;
+    cloud.is_dense = false;
 
     sensor_msgs::PointCloud2Modifier modifier(cloud);
     modifier.setPointCloud2FieldsByString(1, "xyz");
-    modifier.resize(static_cast<std::size_t>(lidar_ray_count_));
+    const auto horizontal_count = static_cast<std::size_t>(
+      lidar_horizontal_ray_count_);
+    const auto vertical_count = static_cast<std::size_t>(lidar_vertical_ray_count_);
+    modifier.resize(horizontal_count * vertical_count);
+    cloud.width = static_cast<uint32_t>(horizontal_count);
+    cloud.height = static_cast<uint32_t>(vertical_count);
+    cloud.row_step = cloud.point_step * cloud.width;
     sensor_msgs::PointCloud2Iterator<float> x_iterator(cloud, "x");
     sensor_msgs::PointCloud2Iterator<float> y_iterator(cloud, "y");
     sensor_msgs::PointCloud2Iterator<float> z_iterator(cloud, "z");
 
-    const Point2 origin{pose_x_, pose_y_};
-    const double angle_increment = 2.0 * kPi / static_cast<double>(lidar_ray_count_);
-    for (int ray = 0; ray < lidar_ray_count_;
-      ++ray, ++x_iterator, ++y_iterator, ++z_iterator)
-    {
-      const double local_angle = -kPi + static_cast<double>(ray) * angle_increment;
-      const double world_angle = pose_yaw_ + local_angle;
-      const Point2 direction{std::cos(world_angle), std::sin(world_angle)};
-      double distance = rayRoomBoundaryDistance(origin, direction, room_).value_or(
-        lidar_max_range_);
-      for (const auto & obstacle : obstacles_) {
-        const auto hit = rayRectangleDistance(origin, direction, obstacle);
-        if (hit.has_value()) {
-          distance = std::min(distance, *hit);
+    const Point3 origin{pose_x_, pose_y_, lidar_height_};
+    const double azimuth_increment =
+      2.0 * kPi / static_cast<double>(lidar_horizontal_ray_count_);
+    const double elevation_increment =
+      (lidar_max_elevation_ - lidar_min_elevation_) /
+      static_cast<double>(lidar_vertical_ray_count_ - 1);
+    const float no_return = std::numeric_limits<float>::quiet_NaN();
+
+    for (int channel = 0; channel < lidar_vertical_ray_count_; ++channel) {
+      const double elevation =
+        lidar_min_elevation_ + static_cast<double>(channel) * elevation_increment;
+      const double cos_elevation = std::cos(elevation);
+      const double sin_elevation = std::sin(elevation);
+      for (int ray = 0; ray < lidar_horizontal_ray_count_;
+        ++ray, ++x_iterator, ++y_iterator, ++z_iterator)
+      {
+        const double azimuth = -kPi + static_cast<double>(ray) * azimuth_increment;
+        const double world_azimuth = pose_yaw_ + azimuth;
+        const Point3 direction{
+          cos_elevation * std::cos(world_azimuth),
+          cos_elevation * std::sin(world_azimuth),
+          sin_elevation};
+        const auto hit = nearestLidarHit(origin, direction);
+        if (!hit.has_value() || *hit < lidar_min_range_ || *hit > lidar_max_range_) {
+          *x_iterator = no_return;
+          *y_iterator = no_return;
+          *z_iterator = no_return;
+          continue;
         }
+
+        *x_iterator = static_cast<float>(*hit * cos_elevation * std::cos(azimuth));
+        *y_iterator = static_cast<float>(*hit * cos_elevation * std::sin(azimuth));
+        *z_iterator = static_cast<float>(*hit * sin_elevation);
       }
-      distance = std::clamp(distance, lidar_min_range_, lidar_max_range_);
-      *x_iterator = static_cast<float>(distance * std::cos(local_angle));
-      *y_iterator = static_cast<float>(distance * std::sin(local_angle));
-      // Points are expressed in lidar_link; its configured height belongs in TF.
-      *z_iterator = 0.0F;
     }
     lidar_publisher_->publish(cloud);
   }
 
+  std::optional<double> nearestLidarHit(
+    const Point3 & origin, const Point3 & direction) const
+  {
+    double nearest = std::numeric_limits<double>::infinity();
+    const auto consider_box = [&](const Box3 & box) {
+        const auto hit = rayBoxDistance(origin, direction, box);
+        if (hit.has_value() && *hit > kRayEpsilon) {
+          nearest = std::min(nearest, *hit);
+        }
+      };
+
+    const double inner_min_x = room_.min_x + room_wall_thickness_;
+    const double inner_min_y = room_.min_y + room_wall_thickness_;
+    const double inner_max_x = room_.max_x - room_wall_thickness_;
+    const double inner_max_y = room_.max_y - room_wall_thickness_;
+    consider_box({
+      room_.min_x, room_.min_y, 0.0,
+      room_.max_x, inner_min_y, room_wall_height_});
+    consider_box({
+      room_.min_x, inner_max_y, 0.0,
+      room_.max_x, room_.max_y, room_wall_height_});
+    consider_box({
+      room_.min_x, inner_min_y, 0.0,
+      inner_min_x, inner_max_y, room_wall_height_});
+    consider_box({
+      inner_max_x, inner_min_y, 0.0,
+      room_.max_x, inner_max_y, room_wall_height_});
+
+    for (const auto & obstacle : obstacles_) {
+      consider_box({
+        obstacle.min_x, obstacle.min_y, 0.0,
+        obstacle.max_x, obstacle.max_y, obstacle_height_});
+    }
+
+    if (direction.z < -kRayEpsilon) {
+      const double ground_hit = -origin.z / direction.z;
+      const double ground_x = origin.x + ground_hit * direction.x;
+      const double ground_y = origin.y + ground_hit * direction.y;
+      if (ground_x >= inner_min_x && ground_x <= inner_max_x &&
+        ground_y >= inner_min_y && ground_y <= inner_max_y)
+      {
+        nearest = std::min(nearest, ground_hit);
+      }
+    }
+
+    if (std::isfinite(nearest)) {
+      return nearest;
+    }
+    return std::nullopt;
+  }
+
   double update_rate_hz_{20.0};
-  double lidar_rate_hz_{5.0};
+  double lidar_rate_hz_{4.0};
   double max_linear_speed_{0.35};
   double max_angular_speed_{0.8};
   double max_linear_acceleration_{2.0};
   double max_angular_acceleration_{4.0};
   double command_timeout_sec_{0.5};
   double robot_radius_{0.25};
+  double lidar_min_elevation_{-0.261799388};
+  double lidar_max_elevation_{0.261799388};
+  double lidar_height_{0.826};
   double lidar_min_range_{0.05};
   double lidar_max_range_{12.0};
+  double room_wall_thickness_{0.10};
+  double room_wall_height_{1.0};
+  double obstacle_height_{1.0};
   double max_runtime_sec_{1200.0};
-  int lidar_ray_count_{360};
+  int lidar_horizontal_ray_count_{240};
+  int lidar_vertical_ray_count_{12};
 
   Rectangle room_;
   std::vector<Rectangle> obstacles_;

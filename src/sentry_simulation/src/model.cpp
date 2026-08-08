@@ -82,6 +82,29 @@ std::optional<double> rayRectangleDistance(
   return std::max(0.0, near_distance);
 }
 
+std::optional<double> rayBoxDistance(
+  const Point3 & origin, const Point3 & direction, const Box3 & box)
+{
+  double near_distance = -std::numeric_limits<double>::infinity();
+  double far_distance = std::numeric_limits<double>::infinity();
+
+  if (!updateSlab(
+      origin.x, direction.x, box.min_x, box.max_x,
+      near_distance, far_distance) ||
+    !updateSlab(
+      origin.y, direction.y, box.min_y, box.max_y,
+      near_distance, far_distance) ||
+    !updateSlab(
+      origin.z, direction.z, box.min_z, box.max_z,
+      near_distance, far_distance) ||
+    far_distance < 0.0)
+  {
+    return std::nullopt;
+  }
+
+  return std::max(0.0, near_distance);
+}
+
 std::optional<double> rayRoomBoundaryDistance(
   const Point2 & origin, const Point2 & direction, const Rectangle & room)
 {
