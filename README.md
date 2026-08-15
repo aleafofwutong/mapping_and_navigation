@@ -2,6 +2,8 @@
 
 本工作区提供 ROS 2 Humble 下的**建图（mapping）**与**已知地图导航（navigation）**双模式。当前交付以轻量平面运动仿真和三维激光雷达感知形成完整闭环；实机雷达链已接通，但真实底盘驱动和里程计尚未提供，因此不能把本版本当作实机导航安全认证。
 
+项目后续开发已迁移到 `CyanTempest/ATEC-mapping_navigation`。本仓库保留现有 X30 基线和历史演示，新增资料通过独立分支合入，不会强制覆盖旧版本；A2、Gemini 336L、视觉定位和拾取准备位导航的后续实现应在新仓库中继续评审与集成。
+
 ## 架构
 
 ```text
@@ -63,7 +65,7 @@ sudo apt-get install --no-install-recommends \
 从 GitHub 克隆时请带上 RoboSense 驱动子模块：
 
 ```bash
-git clone --recurse-submodules git@github.com:aleafofwutong/mapping_and_navigation.git
+git clone --recurse-submodules git@github.com:CyanTempest/ATEC-mapping_navigation.git
 ```
 
 已有工作区可执行 `git submodule update --init --recursive`。
@@ -143,11 +145,27 @@ ros2 control list_controllers
 
 ## 演示视频
 
-以下录屏展示当前 Gazebo、RViz 和 Nav2 导航流程。视频使用 Git LFS 管理，克隆后需要安装 Git LFS 才能取得完整文件。
+最新的 27.5 秒录屏展示 A2 + Gemini 336L 在 Gazebo 中完成地面塑料瓶检测、RGB-D 大致定位、闭环短距停靠并进入 `pickup_pose_ready`。该录屏对应后续联调版本；本仓库的可运行代码基线仍为 X30。
+
+[![A2 + Gemini 336L 物品检测、停靠与拾取准备位演示](artifacts/object_perception/object_pickup_ready_30deg_final.png)](artifacts/object_perception/object_pickup_ready_30deg.mp4)
+
+- [打开或下载最新 MP4 演示（27.5 秒，640 x 400，10 FPS）](artifacts/object_perception/object_pickup_ready_30deg.mp4)
+
+以下历史录屏展示 X30 基线的 Gazebo、RViz 和 Nav2 导航流程。三个长视频继续使用 Git LFS 管理，克隆后需要安装 Git LFS 才能取得完整文件。
 
 - [导航演示 1（3 分 18 秒）](docs/demo/output.mp4)
 - [导航演示 2（1 分 23 秒）](docs/demo/output2.mp4)
 - [导航演示 3（3 分 26 秒）](docs/demo/output3.mp4)
+
+## 物品 STL 资产
+
+三个用户提供的原始二进制 STL 已按英文文件名归档，几何内容未重建或简化。模型单位为毫米；在 URDF/Gazebo 中作为视觉网格使用时应设置 `scale="0.001 0.001 0.001"`，以米为单位得到下表尺寸。碰撞几何建议另用同量级的低面数圆柱或盒体，避免直接用高面数三角网格拖慢物理仿真。
+
+| 类别 | 仓库路径 | STL 包围盒（毫米） | SHA-256 |
+| --- | --- | ---: | --- |
+| 塑料瓶 | [`plastic_bottle.stl`](src/sentry_gazebo/meshes/litter/plastic_bottle.stl) | 50.997 x 50 x 85 | `2579ed4ca509b901a4338ffd9823412094fcfbdd3538c1d0c8a5175f4301de2f` |
+| 西瓜皮 | [`watermelon_rind.stl`](src/sentry_gazebo/meshes/litter/watermelon_rind.stl) | 38.305 x 86.224 x 26.838 | `7b4c127145d109f1bdfd3b0372f1efd5748a81f25de01184392c26a01e8419f3` |
+| 易拉罐 | [`aluminum_can.stl`](src/sentry_gazebo/meshes/litter/aluminum_can.stl) | 66 x 66 x 115 | `562375aa0ae060d400b7f2ebcd37f37c236342c0a0b6e84075e63817aa2246a2` |
 
 ## 建图模式
 
@@ -270,6 +288,6 @@ ros2 run tf2_ros tf2_echo base_link lidar_link
 
 ## 启动命令
 
-'''bash
+```bash
 ros2 launch sentry_bringup bringup.launch.py   mode:=navigation platform:=sim simulator:=gazebo   disk_warning_gib:=8.0 disk_stop_gib:=5.0
-'''
+```
